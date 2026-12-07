@@ -45,9 +45,12 @@ runs:
 
         KMI=""
         if [ "$KEEP_KMI" = "true" ]; then
-          KMI=$(grep -h "^KMI_GENERATION" build.config.common build.config.constants 2>/dev/null | head -n 1 | cut -d= -f2)
+          KMI=$( ( grep -h "^KMI_GENERATION" build.config.common build.config.constants build.config.gki.aarch64 build.config.gki 2>/dev/null || true ) | head -n 1 | cut -d= -f2 || true )
+          KMI=$(printf '%s' "$KMI" | tr -d '[:space:]')
           if [ -z "$KMI" ]; then
             echo "WARNING: KMI_GENERATION not found, falling back to legacy branding"
+          else
+            echo "KMI_GENERATION=$KMI"
           fi
         fi
 
@@ -55,7 +58,7 @@ runs:
           if grep -q 'scm_version}"' scripts/setlocalversion; then
             sed -i '$d' scripts/setlocalversion && echo "echo \"$KERNEL_PART.${{ inputs.sublevel }}-$ANDROID_PART-$KMI-$BRAND\"" >> scripts/setlocalversion
           else
-            sed -i '$d' scripts/setlocalversion && echo "echo \"-$BRAND\"" >> scripts/setlocalversion
+            sed -i '$d' scripts/setlocalversion && echo "echo \"-$ANDROID_PART-$KMI-$BRAND\"" >> scripts/setlocalversion
           fi
         else
           if [[ ${{ inputs.version }} == "android15-6.6" || ${{ inputs.version }} == "android16-6.12" || ${{ inputs.version }} == "android17-6.18" ]]; then
