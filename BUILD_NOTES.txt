@@ -1,0 +1,2 @@
+Build notes for TB320FC (Lenovo Y700 2023) bring-up.
+Target: 5.10.x-android12, sublevel 233, 4k pages, SukiSU-Ultra + DroidSpaces.
