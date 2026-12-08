@@ -4,8 +4,38 @@ CONFIG_TMPFS_POSIX_ACL=y
 CONFIG_KALLSYMS=y
 CONFIG_KALLSYMS_ALL=y
 
-# --- r40 bisect A2a-3: ipvlan built-in; L3S MUST stay off.
-# IPVLAN_L3S is def_bool y and selects NET_L3_MASTER_DEV, which adds
-# struct net_device::l3mdev_ops and shifts the CRC of every net symbol.
+# --- r41: container extras on top of the ABI-clean r40 base.
+#
+# Squashfs (zstd/xattr/lz4/lzo) is already proven clean on this tree: none of
+# these symbols touches include/, and every fragment value lands because stock
+# .config carries a "# CONFIG_SQUASHFS... is not set" line for each of them
+# (verified by run #7, zero drift).
+#
+# YAMA and CGROUP_DEVICE/CGROUP_PIDS have no include/ footprint either: yama is
+# a pure LSM hook consumer, and the two cgroup controllers only add entries to
+# cgroup_subsys.h's extern list, which no exported structure contains.
+#
+# BRIDGE_NETFILTER is intentionally NOT here. On 5.10 it adds SKB_EXT_BRIDGE_NF
+# to enum skb_ext_id, which renumbers every later skb_ext id - the same class of
+# change that VLAN_8021Q and IPVLAN_L3S cause through struct layout. Container
+# networking does not need bridge netfilter.
+#
+# IPVLAN_L3S must stay off: it selects NET_L3_MASTER_DEV, which inserts
+# struct net_device::l3mdev_ops and shifts the CRC of every net symbol. The
+# Kconfig default itself is flipped in build-kernel/legacy-fragment.config,
+# because merge_config.sh drops symbols that are not yet in the stock .config.
+CONFIG_SQUASHFS=y
+CONFIG_SQUASHFS_ZSTD=y
+CONFIG_SQUASHFS_XATTR=y
+CONFIG_SQUASHFS_LZ4=y
+CONFIG_SQUASHFS_LZO=y
 CONFIG_IPVLAN=y
 # CONFIG_IPVLAN_L3S is not set
+CONFIG_SECURITY_YAMA=y
+CONFIG_CGROUP_DEVICE=y
+CONFIG_CGROUP_PIDS=y
+
+# KPM comes from the SukiSU-Ultra checkout, so it is absent from the stock
+# .config; build-kernel/legacy-fragment.config re-enables it after olddefconfig
+# and fails the build if it still is not on.
+CONFIG_KPM=y
