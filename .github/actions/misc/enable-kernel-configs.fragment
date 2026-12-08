@@ -3,20 +3,6 @@ CONFIG_TMPFS_XATTR=y
 CONFIG_TMPFS_POSIX_ACL=y
 CONFIG_KALLSYMS=y
 CONFIG_KALLSYMS_ALL=y
-
-# --- Container extras (r40): squashfs / ipvlan / yama / cgroup / vlan / net_cls (KPM removed: ABI gate rejected) ---
-CONFIG_SQUASHFS=y
-CONFIG_SQUASHFS_ZSTD=y
-CONFIG_SQUASHFS_XATTR=y
-CONFIG_SQUASHFS_LZ4=y
-CONFIG_SQUASHFS_LZO=y
-CONFIG_IPVLAN=y
-CONFIG_SECURITY_YAMA=y
-CONFIG_CGROUP_DEVICE=y
-CONFIG_CGROUP_PIDS=y
-CONFIG_VLAN_8021Q=y
-CONFIG_BRIDGE_NETFILTER=y
-CONFIG_NET_CLS_CGROUP=y
   # Container CPU limits (cpu.max / cgroup v2 CPU bandwidth).
   #
   # Unlike fanotify this needs no port: CONFIG_CFS_BANDWIDTH touches
