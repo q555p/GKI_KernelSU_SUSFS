@@ -4,8 +4,8 @@ CONFIG_TMPFS_POSIX_ACL=y
 CONFIG_KALLSYMS=y
 CONFIG_KALLSYMS_ALL=y
 
-# --- r40 bisect A2a-2: ipvlan as module ---
-CONFIG_IPVLAN=m
-  # FANOTIFY IS DISABLED ON PURPOSE - do not re-add these two lines here.
-  #CONFIG_FANOTIFY=y
-  #CONFIG_FANOTIFY_ACCESS_PERMISSIONS=y
+# --- r40 bisect A2a-3: ipvlan built-in; L3S MUST stay off.
+# IPVLAN_L3S is def_bool y and selects NET_L3_MASTER_DEV, which adds
+# struct net_device::l3mdev_ops and shifts the CRC of every net symbol.
+CONFIG_IPVLAN=y
+# CONFIG_IPVLAN_L3S is not set
