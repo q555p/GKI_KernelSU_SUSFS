@@ -4,8 +4,7 @@ CONFIG_TMPFS_POSIX_ACL=y
 CONFIG_KALLSYMS=y
 CONFIG_KALLSYMS_ALL=y
 
-# --- Container extras (r40): KPM / squashfs / ipvlan / yama / cgroup / vlan / net_cls ---
-CONFIG_KPM=y
+# --- Container extras (r40): squashfs / ipvlan / yama / cgroup / vlan / net_cls (KPM removed: ABI gate rejected) ---
 CONFIG_SQUASHFS=y
 CONFIG_SQUASHFS_ZSTD=y
 CONFIG_SQUASHFS_XATTR=y
