@@ -51,9 +51,9 @@ CONFIG_LLC2=y
 #   FUNCTION_TRACER / CGROUP_PERF -> struct perf_event gains fields.
 #   BRIDGE_NETFILTER -> enum skb_ext_id renumbering.
 #   VLAN_8021Q/8021AD/BRIDGE_VLAN_FILTERING -> struct net_device gains vlan_info.
-#   NET_L3_MASTER_DEV -> struct net_device gains l3mdev_ops.
+#   NET_L3_MASTER_DEV -> struct net_device l3mdev_ops.
 #   FANOTIFY -> fsnotify_group layout + ucount_type renumbering.
-#   NET_TEAM / BONDING / SECURITY_LOCKDOWN_LSM / KEXEC / EROFS / ZRAM /
+#   NET_TEAM / BONDING / SECURITY_LOCKDOWN_LSM / KEXEC / ZRAM /
 #   ZSMALLOC / ZBUD: ABI-clean but not in this batch - the r43 combined run died
 #   at Build Normal Kernel +15s with no readable compiler line, so they go in a
 #   later batch instead of riding along.
