@@ -4,12 +4,21 @@ CONFIG_TMPFS_POSIX_ACL=y
 CONFIG_KALLSYMS=y
 CONFIG_KALLSYMS_ALL=y
 
-# --- r43: container extras. ABI rule applied to every line below: a symbol is
-# safe only if it never appears inside include/ struct/union/enum layout, never
-# swaps an extern prototype for a static inline, and never selects a config
-# that does so. Verified by grepping each CONFIG_ name across include/.
+# --- r44: r41 with the two cgroup controllers removed.
 #
-# Squashfs zstd/xattr/lz4/lzo: zero include/ hits; proven on run #7.
+# CGROUP_DEVICE and CGROUP_PIDS are out because each entry in
+# cgroup_subsys.h feeds CGROUP_SUBSYS_COUNT, and that count sizes
+# struct cgroup::subsys[], struct cgroup::e_cset_node[], css::subsys[] and
+# cgroup::e_csets[] - every array in those structs changes length, so every
+# cgroup-touching export drifts. Run #15 measured 2157 mismatched symbols
+# exactly that way. Everything else in r41 (squashfs, ipvlan, yama, KPM) is
+# unchanged, so this run is the clean KPM/YAMA/squashfs verification that #15
+# could not deliver.
+#
+# IPVLAN_L3S stays off: it selects NET_L3_MASTER_DEV, which inserts
+# struct net_device::l3mdev_ops and shifts the CRC of every net symbol. The
+# Kconfig default is flipped in build-kernel/legacy-fragment.config because
+# merge_config.sh drops symbols that are not yet in the stock .config.
 CONFIG_SQUASHFS=y
 CONFIG_SQUASHFS_ZSTD=y
 CONFIG_SQUASHFS_XATTR=y
@@ -19,41 +28,17 @@ CONFIG_IPVLAN=y
 # CONFIG_IPVLAN_L3S is not set
 CONFIG_SECURITY_YAMA=y
 
-# KPM comes from the SukiSU-Ultra checkout, so it is absent from the stock
-# .config; build-kernel/legacy-fragment.config re-enables it after olddefconfig
-# and fails the build if it still is not on.
+# KPM comes from the SukiSU-Ultra checkout, absent from the stock .config;
+# legacy-fragment.config re-enables it after olddefconfig and fails the build
+# if it still is not on.
 CONFIG_KPM=y
 
-# --- r43 network/container extras (no include/ layout footprint)
-CONFIG_VXLAN=y
-CONFIG_GENEVE=y
-CONFIG_MACVTAP=y
-CONFIG_NETLINK_DIAG=y
-CONFIG_UNIX_DIAG=y
-CONFIG_PACKET_DIAG=y
-CONFIG_PSAMPLE=y
-CONFIG_NET_TEAM=y
-CONFIG_BONDING=y
-CONFIG_LLC2=y
-CONFIG_SECURITY_LOCKDOWN_LSM=y
-CONFIG_KEXEC=y
-# --- r43 storage extras
-CONFIG_EROFS_FS=y
-CONFIG_ZRAM=y
-CONFIG_ZSMALLOC=y
-CONFIG_ZBUD=y
-
-# Deliberately NOT enabled, with the reason each one breaks the gate:
-#   CGROUP_DEVICE / CGROUP_PIDS / CGROUP_RDMA / CGROUP_PERF / CGROUP_DEBUG /
-#   NET_CLS_CGROUP: cgroup_subsys.h entries feed CGROUP_SUBSYS_COUNT, which sizes
-#   struct cgroup::subsys[] and ::e_cset_node[] and css::subsys[] - every one of
-#   those arrays changes length, so all cgroup-touching exports drift (run #15:
-#   2157 symbols).
-#   NF_TABLES: struct net gains netns_nftables.
-#   MPLS: struct net_device gains mpls_ptr.
-#   IP_VS: struct net gains netns_ipvs.
-#   FUNCTION_TRACER / CGROUP_PERF: struct perf_event gains fields.
-#   BRIDGE_NETFILTER: enum skb_ext_id renumbering.
-#   VLAN_8021Q/8021AD/BRIDGE_VLAN_FILTERING: struct net_device gains vlan_info.
-#   NET_L3_MASTER_DEV: struct net_device gains l3mdev_ops.
-#   FANOTIFY: fsnotify_group layout + ucount_type renumbering.
+# Still excluded (each one changes an exported layout):
+#   NF_TABLES -> struct net gains netns_nftables.
+#   MPLS -> struct net_device gains mpls_ptr.
+#   IP_VS -> struct net gains netns_ipvs.
+#   FUNCTION_TRACER / CGROUP_PERF -> struct perf_event gains fields.
+#   BRIDGE_NETFILTER -> enum skb_ext_id renumbering.
+#   VLAN_8021Q/8021AD/BRIDGE_VLAN_FILTERING -> struct net_device gains vlan_info.
+#   NET_L3_MASTER_DEV -> struct net_device gains l3mdev_ops.
+#   FANOTIFY -> fsnotify_group layout + ucount_type renumbering.
