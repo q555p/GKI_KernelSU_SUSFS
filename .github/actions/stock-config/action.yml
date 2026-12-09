@@ -40,6 +40,13 @@ runs:
 
         echo "[*] stock-config: family=${VERSION} kernel=${KVER} page_size=${PAGE_SIZE}"
 
+        # TB320FC: spoof disabled on purpose. /proc/config.gz must report the real
+        # build .config (5.10.233 + clang12 toolchain), not a stale 5.10.107 GKI
+        # prebuilt config whose header contradicts the kernel banner.
+        echo "::warning title=stock-config skipped::disabled by TB320FC profile (want the real build config in /proc/config.gz)"
+        echo "[!] stock-config: disabled — /proc/config.gz keeps the real build config"
+        exit 0
+
         TMP="$(mktemp -d)"
         STOCK="$TMP/stock_defconfig"
         cleanup() { rm -rf "$TMP"; }
