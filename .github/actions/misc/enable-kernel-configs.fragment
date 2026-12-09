@@ -4,21 +4,22 @@ CONFIG_TMPFS_POSIX_ACL=y
 CONFIG_KALLSYMS=y
 CONFIG_KALLSYMS_ALL=y
 
-# --- r44: r41 with the two cgroup controllers removed.
+# --- r45: r44 (ABI-verified on run #17, zero drift) plus the first batch of
+# network extras. Every symbol here was grepped across include/: VXLAN and
+# PSAMPLE only switch a prototype/inline body (include/net/vxlan.h:439,
+# include/net/psample.h:23), the rest have no include/ reference at all. None
+# touches struct net, struct net_device, struct sk_buff or an enum that an
+# exported prototype depends on. All eight also exist as "is not set" lines in
+# the stock .config, so merge_config.sh actually lands them.
 #
-# CGROUP_DEVICE and CGROUP_PIDS are out because each entry in
-# cgroup_subsys.h feeds CGROUP_SUBSYS_COUNT, and that count sizes
-# struct cgroup::subsys[], struct cgroup::e_cset_node[], css::subsys[] and
-# cgroup::e_csets[] - every array in those structs changes length, so every
-# cgroup-touching export drifts. Run #15 measured 2157 mismatched symbols
-# exactly that way. Everything else in r41 (squashfs, ipvlan, yama, KPM) is
-# unchanged, so this run is the clean KPM/YAMA/squashfs verification that #15
-# could not deliver.
+# CGROUP_DEVICE/CGROUP_PIDS stay out: each cgroup_subsys.h entry feeds
+# CGROUP_SUBSYS_COUNT, which sizes struct cgroup::subsys[]/::e_cset_node[] and
+# css::subsys[], so every cgroup-touching export drifts (run #15: 2157 symbols).
 #
 # IPVLAN_L3S stays off: it selects NET_L3_MASTER_DEV, which inserts
-# struct net_device::l3mdev_ops and shifts the CRC of every net symbol. The
-# Kconfig default is flipped in build-kernel/legacy-fragment.config because
-# merge_config.sh drops symbols that are not yet in the stock .config.
+# struct net_device::l3mdev_ops. The Kconfig default is flipped in
+# build-kernel/legacy-fragment.config because merge_config.sh drops symbols
+# that are not yet in the stock .config.
 CONFIG_SQUASHFS=y
 CONFIG_SQUASHFS_ZSTD=y
 CONFIG_SQUASHFS_XATTR=y
@@ -33,6 +34,16 @@ CONFIG_SECURITY_YAMA=y
 # if it still is not on.
 CONFIG_KPM=y
 
+# --- r45 network batch 1 (container/overlay + diagnostics)
+CONFIG_VXLAN=y
+CONFIG_GENEVE=y
+CONFIG_MACVTAP=y
+CONFIG_NETLINK_DIAG=y
+CONFIG_UNIX_DIAG=y
+CONFIG_PACKET_DIAG=y
+CONFIG_PSAMPLE=y
+CONFIG_LLC2=y
+
 # Still excluded (each one changes an exported layout):
 #   NF_TABLES -> struct net gains netns_nftables.
 #   MPLS -> struct net_device gains mpls_ptr.
@@ -42,3 +53,7 @@ CONFIG_KPM=y
 #   VLAN_8021Q/8021AD/BRIDGE_VLAN_FILTERING -> struct net_device gains vlan_info.
 #   NET_L3_MASTER_DEV -> struct net_device gains l3mdev_ops.
 #   FANOTIFY -> fsnotify_group layout + ucount_type renumbering.
+#   NET_TEAM / BONDING / SECURITY_LOCKDOWN_LSM / KEXEC / EROFS / ZRAM /
+#   ZSMALLOC / ZBUD: ABI-clean but not in this batch - the r43 combined run died
+#   at Build Normal Kernel +15s with no readable compiler line, so they go in a
+#   later batch instead of riding along.
