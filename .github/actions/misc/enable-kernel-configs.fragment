@@ -4,26 +4,12 @@ CONFIG_TMPFS_POSIX_ACL=y
 CONFIG_KALLSYMS=y
 CONFIG_KALLSYMS_ALL=y
 
-# --- r41: container extras on top of the ABI-clean r40 base.
+# --- r43: container extras. ABI rule applied to every line below: a symbol is
+# safe only if it never appears inside include/ struct/union/enum layout, never
+# swaps an extern prototype for a static inline, and never selects a config
+# that does so. Verified by grepping each CONFIG_ name across include/.
 #
-# Squashfs (zstd/xattr/lz4/lzo) is already proven clean on this tree: none of
-# these symbols touches include/, and every fragment value lands because stock
-# .config carries a "# CONFIG_SQUASHFS... is not set" line for each of them
-# (verified by run #7, zero drift).
-#
-# YAMA and CGROUP_DEVICE/CGROUP_PIDS have no include/ footprint either: yama is
-# a pure LSM hook consumer, and the two cgroup controllers only add entries to
-# cgroup_subsys.h's extern list, which no exported structure contains.
-#
-# BRIDGE_NETFILTER is intentionally NOT here. On 5.10 it adds SKB_EXT_BRIDGE_NF
-# to enum skb_ext_id, which renumbers every later skb_ext id - the same class of
-# change that VLAN_8021Q and IPVLAN_L3S cause through struct layout. Container
-# networking does not need bridge netfilter.
-#
-# IPVLAN_L3S must stay off: it selects NET_L3_MASTER_DEV, which inserts
-# struct net_device::l3mdev_ops and shifts the CRC of every net symbol. The
-# Kconfig default itself is flipped in build-kernel/legacy-fragment.config,
-# because merge_config.sh drops symbols that are not yet in the stock .config.
+# Squashfs zstd/xattr/lz4/lzo: zero include/ hits; proven on run #7.
 CONFIG_SQUASHFS=y
 CONFIG_SQUASHFS_ZSTD=y
 CONFIG_SQUASHFS_XATTR=y
@@ -32,10 +18,42 @@ CONFIG_SQUASHFS_LZO=y
 CONFIG_IPVLAN=y
 # CONFIG_IPVLAN_L3S is not set
 CONFIG_SECURITY_YAMA=y
-CONFIG_CGROUP_DEVICE=y
-CONFIG_CGROUP_PIDS=y
 
 # KPM comes from the SukiSU-Ultra checkout, so it is absent from the stock
 # .config; build-kernel/legacy-fragment.config re-enables it after olddefconfig
 # and fails the build if it still is not on.
 CONFIG_KPM=y
+
+# --- r43 network/container extras (no include/ layout footprint)
+CONFIG_VXLAN=y
+CONFIG_GENEVE=y
+CONFIG_MACVTAP=y
+CONFIG_NETLINK_DIAG=y
+CONFIG_UNIX_DIAG=y
+CONFIG_PACKET_DIAG=y
+CONFIG_PSAMPLE=y
+CONFIG_NET_TEAM=y
+CONFIG_BONDING=y
+CONFIG_LLC2=y
+CONFIG_SECURITY_LOCKDOWN_LSM=y
+CONFIG_KEXEC=y
+# --- r43 storage extras
+CONFIG_EROFS_FS=y
+CONFIG_ZRAM=y
+CONFIG_ZSMALLOC=y
+CONFIG_ZBUD=y
+
+# Deliberately NOT enabled, with the reason each one breaks the gate:
+#   CGROUP_DEVICE / CGROUP_PIDS / CGROUP_RDMA / CGROUP_PERF / CGROUP_DEBUG /
+#   NET_CLS_CGROUP: cgroup_subsys.h entries feed CGROUP_SUBSYS_COUNT, which sizes
+#   struct cgroup::subsys[] and ::e_cset_node[] and css::subsys[] - every one of
+#   those arrays changes length, so all cgroup-touching exports drift (run #15:
+#   2157 symbols).
+#   NF_TABLES: struct net gains netns_nftables.
+#   MPLS: struct net_device gains mpls_ptr.
+#   IP_VS: struct net gains netns_ipvs.
+#   FUNCTION_TRACER / CGROUP_PERF: struct perf_event gains fields.
+#   BRIDGE_NETFILTER: enum skb_ext_id renumbering.
+#   VLAN_8021Q/8021AD/BRIDGE_VLAN_FILTERING: struct net_device gains vlan_info.
+#   NET_L3_MASTER_DEV: struct net_device gains l3mdev_ops.
+#   FANOTIFY: fsnotify_group layout + ucount_type renumbering.
