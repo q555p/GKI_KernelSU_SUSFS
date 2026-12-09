@@ -25,7 +25,15 @@ runs:
           OS_PATCH_LEVEL_YM="$OS_PATCH_LEVEL_INPUT"
         fi
         FIXED_BUILD_DATE="${OS_PATCH_LEVEL_YM}-05 04:20:00 UTC"
-        SOURCE_DATE_EPOCH=$(date -u -d "$FIXED_BUILD_DATE" +%s)
+        if [ -n "${FORCED_SOURCE_DATE_EPOCH:-}" ]; then
+          # TB320FC r48: the kernel banner must read verbatim like the factory
+          # one ("Mon Oct 20 05:29:25 UTC 2025"), which the YYYY-MM-05 04:20
+          # rule cannot express. Callers may pin the epoch explicitly.
+          SOURCE_DATE_EPOCH="$FORCED_SOURCE_DATE_EPOCH"
+          echo "Forced SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH (rule would be $FIXED_BUILD_DATE)"
+        else
+          SOURCE_DATE_EPOCH=$(date -u -d "$FIXED_BUILD_DATE" +%s)
+        fi
         echo "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH" >> $GITHUB_ENV
         KBUILD_TS=$(date -u -d @${SOURCE_DATE_EPOCH} '+%a %b %d %H:%M:%S UTC %Y')
         echo "KBUILD_BUILD_TIMESTAMP=${KBUILD_TS}" >> $GITHUB_ENV
