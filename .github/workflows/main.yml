@@ -239,9 +239,9 @@ jobs:
 
           # Audited pins. Used only when commit_mode=verified.
           # Refreshed 2026-11-12 to each upstream branch tip.
-          # NoMount is deliberately NOT pinned: it is a module-side component
-          # with no kernel contract, so it always tracks the dev tip even in
-          # verified mode (see the nomount_commit emit below).
+          # NoMount is pinned as of 2026-12-11 (r51): it used to track the dev tip
+          # even in verified mode, which made every rebuild drift while the size
+          # and version string stayed identical (c120a43 -> 40d31d9).
           # KernelSU: official main tip (64833c00, 2026-11-14, "feat(kernel):
           # Add LSM hook for inode_setxattr (#3996)"). This one is NOT
           # userspace-only: it touches kernel/feature/selinux_hide.c,
@@ -325,8 +325,8 @@ jobs:
           }
 
           # NoMount (pinned in verified mode, else dev tip)
-          # NoMount always tracks the dev tip - never pinned, in either mode.
-          emit nomount_commit "$(resolve_sha https://github.com/maxsteeel/nomount.git refs/heads/dev)"
+          # Pinned to the r50 commit (c120a43) so a verified build reproduces r50 byte-for-byte.
+          emit nomount_commit "$(pick c120a438eefccf1f43ca504a25f6b38d84efd0b6 https://github.com/maxsteeel/nomount.git refs/heads/dev)"
 
           # USB-Arsenal has no pin: the build clones its default branch, so the
           # tip resolved here is what the notes report. Only used for the notes,
