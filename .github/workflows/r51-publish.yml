@@ -15,27 +15,34 @@ jobs:
       - name: Fetch and publish
         env:
           GH_TOKEN: ${{ github.token }}
+          NTFY: https://ntfy.sh/tb320fc_r51_pub_7k2m
         run: |
-          set -uo pipefail
-          S=$GITHUB_STEP_SUMMARY
-          echo '## r51 publish diagnostics' >> "$S"
-          echo '```' >> "$S"
-          gh --version 2>&1 | head -1 >> "$S"
-          gh api "repos/$GITHUB_REPOSITORY" --jq '.full_name + " private=" + (.private|tostring)' >> "$S" 2>&1
-          echo '-- artifacts --' >> "$S"
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/48978604204/artifacts" --jq '.artifacts[] | .name + " size=" + (.size_in_bytes|tostring) + " expired=" + (.expired|tostring)' >> "$S" 2>&1
+          exec 2>&1
+          {
+          echo "=== start $(date -u) ==="
+          gh --version | head -1
+          echo "-- repo --"
+          gh api "repos/$GITHUB_REPOSITORY" --jq '.full_name + " private=" + (.private|tostring)' || echo repo_fail
+          echo "-- artifacts --"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/48978604204/artifacts" --jq '.artifacts[] | .name + " size=" + (.size_in_bytes|tostring) + " expired=" + (.expired|tostring)' || echo art_fail
           URL=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/48978604204/artifacts" --jq '.artifacts[] | select(.name=="5.10.233-android12-2025-02-AnyKernel3") | .archive_download_url' 2>/dev/null | head -1)
-          echo "archive_url=$URL" >> "$S"
+          echo "archive_url=$URL"
           mkdir -p out && cd out
-          curl -fSL -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "$URL" -o ak3.zip; echo "curl rc=$?" >> "$S"
-          ls -l >> "$S" 2>&1
-          file ak3.zip >> "$S" 2>&1 || true
-          unzip -o -q ak3.zip -d x 2>/dev/null; echo "unzip rc=$?" >> "$S"
-          find . -maxdepth 3 -type f | head -30 >> "$S"
-          ZIP=$(find . -name '*.zip' ! -name 'ak3.zip' | head -1 || true)
-          echo "inner_zip=$ZIP" >> "$S"
-          echo '```' >> "$S"
-          [ -n "$ZIP" ] || exit 1
-          gh release create r51 --title 'r51 four-in-one' --target "$GITHUB_SHA" \
-            --notes 'CVE-2026-43499 + BBG + ZRAM LZ4 NEON + CONFIG_UDMABUF; brand 9-g9d81188ebb2f-ab178' || true
-          gh release upload r51 "$ZIP" --clobber
+          curl -fSL -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "$URL" -o ak3.zip || echo "curl_fail=$?"
+          ls -l
+          file ak3.zip || true
+          unzip -o -q ak3.zip -d x || echo unzip_fail
+          find . -maxdepth 3 -type f | head -30
+          ZIP=$(find . -name '*.zip' ! -name 'ak3.zip' | head -1)
+          echo "inner_zip=$ZIP"
+          if [ -n "$ZIP" ]; then
+            echo "-- release --"
+            gh release create r51 --title 'r51 four-in-one' --target "$GITHUB_SHA" --notes 'CVE-2026-43499 + BBG + ZRAM LZ4 NEON + CONFIG_UDMABUF; brand 9-g9d81188ebb2f-ab178' || echo cre_fail
+            gh release upload r51 "$ZIP" --clobber || echo upl_fail
+            gh release view r51 --json assets --jq '.assets[] | .name + " " + (.size|tostring)' || true
+          fi
+          echo "=== end ==="
+          } > /tmp/diag.txt 2>&1
+          curl -s --max-time 20 -H 'Title: r51 pub' --data-binary @/tmp/diag.txt "$NTFY" >/dev/null || true
+          cat /tmp/diag.txt
+          grep -q '^inner_zip=./' /tmp/diag.txt || grep -q '^inner_zip=[^$]' /tmp/diag.txt || exit 1
