@@ -19,19 +19,17 @@ jobs:
         run: |
           {
           echo "=== start $(date -u) ==="
+          mkdir -p out
           URL=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/48978604204/artifacts" --jq '.artifacts[] | select(.name=="5.10.233-android12-2025-02-AnyKernel3") | .archive_download_url' | head -1)
-          echo "archive_url=$URL"
-          mkdir -p out && cd out
-          curl -fSL -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "$URL" -o raw.zip || echo curl_fail
-          ls -l raw.zip
-          sha256sum raw.zip
-          unzip -l raw.zip | head -20
-          cp raw.zip 5.10.233-android12-2025-02-SukiSU-Ultra-AnyKernel3.zip
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "$URL" -o out/raw.zip || echo curl_fail
+          sha256sum out/raw.zip
+          NAME=5.10.233-android12-2025-02-SukiSU-Ultra-AnyKernel3.zip
+          cp out/raw.zip "out/$NAME"
           echo '-- release --'
-          gh release create r51 --title 'r51 four-in-one' --target "$GITHUB_SHA" \
+          gh release create r51 -R "$GITHUB_REPOSITORY" --title 'r51 four-in-one' --target "$GITHUB_SHA" \
             --notes 'CVE-2026-43499 + BBG + ZRAM LZ4 NEON + CONFIG_UDMABUF; brand 9-g9d81188ebb2f-ab178' || echo cre_fail
-          gh release upload r51 5.10.233-android12-2025-02-SukiSU-Ultra-AnyKernel3.zip --clobber || echo upl_fail
-          gh release view r51 --json assets --jq '.assets[] | .name + " " + (.size|tostring) + " " + .digest' || true
+          gh release upload r51 -R "$GITHUB_REPOSITORY" "out/$NAME" --clobber || echo upl_fail
+          gh release view r51 -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | .name + " " + (.size|tostring)' || true
           echo "=== end ==="
           } 2>&1 | tee /tmp/diag.txt
-          curl -s --max-time 20 -H 'Title: r51 pub v5' --data-binary @/tmp/diag.txt "$NTFY" >/dev/null || true
+          curl -s --max-time 20 -H 'Title: r51 pub v6' --data-binary @/tmp/diag.txt "$NTFY" >/dev/null || true
