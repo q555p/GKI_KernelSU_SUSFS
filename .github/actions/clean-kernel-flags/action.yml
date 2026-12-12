@@ -47,14 +47,16 @@ runs:
         echo "== CONFIG_UDMABUF / ZSMALLOC / ZRAM =="
         # 原厂 1.1.478 的 .config 里 ZSMALLOC 是 not set，ZRAM 因此连符号都不存在；
         # 不显式开这两项，换 lib/lz4 只是给 f2fs/incfs 做了嫁衣，zram 设备压根不存在。
-        for sym in CONFIG_UDMABUF=y CONFIG_ZSMALLOC=y CONFIG_ZRAM=y CONFIG_ZRAM_DEF_COMP_LZ4=y; do
+        # 注意：这个 5.10 GKI 树没有 ZRAM_DEF_COMP_* choice，默认压缩器写在代码里，
+        # 写进 fragment 会被 verify-fragment 闸门当成未落地符号打回。
+        for sym in CONFIG_UDMABUF=y CONFIG_ZSMALLOC=y CONFIG_ZRAM=y; do
           grep -qx "$sym" wild_defconfig.fragment 2>/dev/null || echo "$sym" >> wild_defconfig.fragment
         done
         for sym in CONFIG_UDMABUF=y CONFIG_ZSMALLOC=y CONFIG_ZRAM=y; do
           grep -qx "$sym" wild_defconfig.fragment
         done
         echo '-- fragment tail --'
-        tail -8 wild_defconfig.fragment
+        tail -6 wild_defconfig.fragment
 
         echo "r51 extras: ok"
 
