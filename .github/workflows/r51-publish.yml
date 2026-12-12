@@ -1,7 +1,5 @@
 name: r51 publish
 
-# 只搬运已存在的产物：把 run 48978604204 的 AnyKernel3 发到 Release r51，
-# 不重编内核。push 即触发。
 on:
   push:
     branches: [r51-pub]
@@ -14,22 +12,29 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - name: Download AnyKernel3 from run 48978604204
+      - name: Diagnose and download
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
+          set -uo pipefail
+          echo "== repo =="
+          gh api "repos/$GITHUB_REPOSITORY" --jq '.full_name + " private=" + (.private|tostring)' || true
+          echo "== artifacts of 48978604204 =="
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/48978604204/artifacts" --jq '.artifacts[] | .name + " " + (.expired|tostring)' || true
+          echo "== download =="
           mkdir -p out
-          gh run download 48978604204 --repo "$GITHUB_REPOSITORY" \
-            -n 5.10.233-android12-2025-02-AnyKernel3 -D out
-          ls -lR out
+          gh run download 48978604204 -R "$GITHUB_REPOSITORY" -n 5.10.233-android12-2025-02-AnyKernel3 -D out; echo "download rc=$?"
+          ls -lR out || true
 
-      - name: Publish to release r51
+      - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          gh release create r51 --title 'r51 four-in-one' \
-            --notes 'CVE-2026-43499 + BBG + ZRAM LZ4 NEON + CONFIG_UDMABUF; brand 9-g9d81188ebb2f-ab178' || true
-          find out -name '*.zip' -print0 | xargs -0 -r gh release upload r51 --clobber
-          gh release view r51 --json assets --jq '.assets[] | "\(.name) \(.size)"'
+          set -uo pipefail
+          ZIP=$(find out -name '*.zip' | head -1 || true)
+          echo "zip=$ZIP"
+          [ -n "$ZIP" ] || { echo 'no zip found'; exit 1; }
+          gh release create r51 --title 'r51 four-in-one' --target "$GITHUB_SHA" \
+            --notes 'CVE-2026-43499 + BBG + ZRAM LZ4 NEON + CONFIG_UDMABUF; brand 9-g9d81188ebb2f-ab178'; echo "create rc=$?"
+          gh release upload r51 "$ZIP" --clobber; echo "upload rc=$?"
+          gh release view r51 --json assets --jq '.assets[] | .name + " " + (.size|tostring)' || true
