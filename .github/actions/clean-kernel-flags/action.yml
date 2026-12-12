@@ -4,7 +4,7 @@ description: 'Clean dirty flags'
 runs:
   using: "composite"
   steps:
-    - name: TB320FC extras - CVE-2026-43499 / LZ4 NEON / UDMABUF
+    - name: TB320FC extras - CVE-2026-43499 / LZ4 NEON / ZRAM / UDMABUF
       # r51 专用：CVE 补丁是 5.10 原生版本，ZRAM 素材按 5.10 的 lib/lz4 布局改写。
       # 其他内核版本必须跳过，不能把不匹配的补丁硬打上去。
       shell: bash
@@ -44,9 +44,17 @@ runs:
         echo "== ZRAM LZ4 1.9.x + NEON =="
         KROOT="$PWD" bash /tmp/r51-extras/zram-lz4-neon/install-zram-lz4.sh
 
-        echo "== CONFIG_UDMABUF =="
-        grep -qx 'CONFIG_UDMABUF=y' wild_defconfig.fragment 2>/dev/null || echo 'CONFIG_UDMABUF=y' >> wild_defconfig.fragment
-        grep -qx 'CONFIG_UDMABUF=y' wild_defconfig.fragment
+        echo "== CONFIG_UDMABUF / ZSMALLOC / ZRAM =="
+        # 原厂 1.1.478 的 .config 里 ZSMALLOC 是 not set，ZRAM 因此连符号都不存在；
+        # 不显式开这两项，换 lib/lz4 只是给 f2fs/incfs 做了嫁衣，zram 设备压根不存在。
+        for sym in CONFIG_UDMABUF=y CONFIG_ZSMALLOC=y CONFIG_ZRAM=y CONFIG_ZRAM_DEF_COMP_LZ4=y; do
+          grep -qx "$sym" wild_defconfig.fragment 2>/dev/null || echo "$sym" >> wild_defconfig.fragment
+        done
+        for sym in CONFIG_UDMABUF=y CONFIG_ZSMALLOC=y CONFIG_ZRAM=y; do
+          grep -qx "$sym" wild_defconfig.fragment
+        done
+        echo '-- fragment tail --'
+        tail -8 wild_defconfig.fragment
 
         echo "r51 extras: ok"
 
