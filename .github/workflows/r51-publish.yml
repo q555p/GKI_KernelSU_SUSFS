@@ -1,0 +1,35 @@
+name: r51 publish
+
+# 只搬运已存在的产物：把 run 48978604204 的 AnyKernel3 发到 Release r51，
+# 不重编内核。push 即触发。
+on:
+  push:
+    branches: [r51-pub]
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download AnyKernel3 from run 48978604204
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          gh run download 48978604204 --repo "$GITHUB_REPOSITORY" \
+            -n 5.10.233-android12-2025-02-AnyKernel3 -D out
+          ls -lR out
+
+      - name: Publish to release r51
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create r51 --title 'r51 four-in-one' \
+            --notes 'CVE-2026-43499 + BBG + ZRAM LZ4 NEON + CONFIG_UDMABUF; brand 9-g9d81188ebb2f-ab178' || true
+          find out -name '*.zip' -print0 | xargs -0 -r gh release upload r51 --clobber
+          gh release view r51 --json assets --jq '.assets[] | "\(.name) \(.size)"'
