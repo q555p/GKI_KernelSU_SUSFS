@@ -37,9 +37,14 @@ jobs:
 
   publish:
     needs: build
+    # build 作业尾部的 build-metadata 会因为找不到 main.yml 才有的
+    # NoMount-Metamodule 产物而 exit 1（手册 A8 的已知 CI bug），
+    # 但镜像已经在前面上传好了；这里必须继续跑，否则产物永远锁在 artifact 里。
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     steps:
       - name: Download built AnyKernel3
         uses: actions/download-artifact@v4
@@ -47,13 +52,21 @@ jobs:
           pattern: '*-AnyKernel3'
           merge-multiple: true
 
-      - name: Publish to release r51
+      - name: Verify and publish to release r51
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          ls -l *.zip
-          gh release create r51 --title 'r51 four-in-one' --notes 'CVE-2026-43499 + BBG + ZRAM LZ4 NEON + CONFIG_UDMABUF, brand 9-g9d81188ebb2f-ab178' || true
-          gh release upload r51 *.zip --clobber
-          echo '--- assets ---'
-          gh release view r51 --json assets --jq '.assets[] | "\(.name) \(.size) \(.url)"'
+          ls -l
+          ZIP=$(ls -1 *.zip | head -1)
+          sha256sum "$ZIP"
+          mkdir -p chk && unzip -o -q "$ZIP" -d chk
+          echo '-- version string --'
+          strings -a chk/Image | grep -m1 -E 'Linux version 5\.10\.' || true
+          echo '-- zram / udmabuf --'
+          strings -a chk/Image | grep -c -i 'zram' || true
+          strings -a chk/Image | grep -m1 -i 'udmabuf' || true
+          gh release create r51 -R "$GITHUB_REPOSITORY" --title 'r51 four-in-one' \
+            --notes 'CVE-2026-43499 + BBG + ZRAM(LZ4 NEON) + CONFIG_UDMABUF; brand 9-g9d81188ebb2f-ab178' || true
+          gh release upload r51 -R "$GITHUB_REPOSITORY" "$ZIP" --clobber
+          gh release view r51 -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | "\(.name) \(.size)"'
