@@ -16,6 +16,8 @@ CONFIG_PID_NS=y
 
 # optional but recommended: docker's unsafe procfs check
 CONFIG_USER_NS=y
+# pids controller: droidspaces --pids-limit
+CONFIG_CGROUP_PIDS=y
 # HW access
 CONFIG_DEVTMPFS=y
 # binfmt: running distro binaries out of the container

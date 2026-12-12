@@ -1,0 +1,71 @@
+name: r52 pids one-off
+
+# push 触发，不依赖网页登录；构建完成后把 AnyKernel3 传到 Release（公开可下）。
+on:
+  push:
+    branches: [r52-run]
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+    with:
+      version: android12-5.10
+      android_version: android12
+      kernel_version: "5.10"
+      sublevel: "233"
+      os_patch_level: "2025-02"
+      variant: Normal
+      feature_set: SUSFS+NoMount+BBG+NET+DS+USBA+NTSync+Ptrace+Unicode+Misc
+      susfs_commit: 784ac9e6fd49bb02499b5b60c57ccc9d0c680204
+      root_flavor: sukisu-ultra
+      root_commit: 4bec532dd447e2852aa8932afa768255350c103a
+      nomount_commit: c120a438eefccf1f43ca504a25f6b38d84efd0b6
+      kernel_patches_commit: 70c394f16d82b0f85a4f07617630d82dde6d203c
+      anykernel3_commit: e1e9dce98430c5c6f231f7094a8c7f4ecaf50948
+      droidspaces_commit: 7103b9f8aa9f2b45560b52b696c722d5a6ec1e6e
+      # 必须拼出原厂串 5.10.233-android12-9-g9d81188ebb2f-ab178，
+      # 否则 vendor 的 376 个 ko vermagic 全部对不上。
+      brand_name: "9-g9d81188ebb2f-ab178"
+      keep_kmi: false
+      allow_version_mismatch: false
+      page_size: "4k"
+      stock_config_artifact: ""
+
+  publish:
+    needs: build
+    # build 作业尾部的 build-metadata 会因为找不到 main.yml 才有的
+    # NoMount-Metamodule 产物而 exit 1（手册 A8 的已知 CI bug），
+    # 但镜像已经在前面上传好了；这里必须继续跑，否则产物永远锁在 artifact 里。
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Download built AnyKernel3
+        uses: actions/download-artifact@v4
+        with:
+          pattern: '*-AnyKernel3'
+          merge-multiple: true
+
+      - name: Verify and publish to release r52
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ls -l
+          ZIP=$(ls -1 *.zip | head -1)
+          sha256sum "$ZIP"
+          mkdir -p chk && unzip -o -q "$ZIP" -d chk
+          echo '-- version string --'
+          strings -a chk/Image | grep -m1 -E 'Linux version 5\.10\.' || true
+          echo '-- cgroup pids --'
+          strings -a chk/Image | grep -m1 -i 'pids' || true
+          gh release create r52 -R "$GITHUB_REPOSITORY" --title 'r52 pids-limit' \
+            --notes 'CGROUP_PIDS=y for droidspaces --pids-limit; CFS_BANDWIDTH left off (ABI)' || true
+          gh release upload r52 -R "$GITHUB_REPOSITORY" "$ZIP" --clobber
+          gh release view r52 -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | "\(.name) \(.size)"'
