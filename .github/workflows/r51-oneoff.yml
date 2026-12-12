@@ -1,0 +1,35 @@
+name: r51 one-off
+
+# 用途：不依赖网页登录，push 即触发。只建一颗，参数等价于 r51 #27 的
+# android12-5.10 / 233 / 2025-02 / SukiSU-Ultra，并额外带 CVE/ZRAM/UDMABUF。
+on:
+  push:
+    branches: [r51-run]
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+    with:
+      version: android12-5.10
+      android_version: android12
+      kernel_version: "5.10"
+      sublevel: "233"
+      os_patch_level: "2025-02"
+      variant: Normal
+      feature_set: SUSFS+NoMount+BBG+NET+DS+USBA+NTSync+Ptrace+Unicode+Misc
+      susfs_commit: 784ac9e6fd49bb02499b5b60c57ccc9d0c680204
+      root_flavor: sukisu-ultra
+      root_commit: 4bec532dd447e2852aa8932afa768255350c103a
+      nomount_commit: c120a438eefccf1f43ca504a25f6b38d84efd0b6
+      kernel_patches_commit: 70c394f16d82b0f85a4f07617630d82dde6d203c
+      anykernel3_commit: e1e9dce98430c5c6f231f7094a8c7f4ecaf50948
+      droidspaces_commit: 7103b9f8aa9f2b45560b52b696c722d5a6ec1e6e
+      brand_name: Wild
+      keep_kmi: false
+      allow_version_mismatch: false
+      page_size: "4k"
+      stock_config_artifact: ""
