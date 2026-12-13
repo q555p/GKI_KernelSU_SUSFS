@@ -1,0 +1,34 @@
+name: r53 cfg check
+
+# 只为把真实构建的 .config 关键行读出来：成功运行的 annotation 不渲染，
+# 所以这里故意在打印后 exit 1。
+on:
+  push:
+    branches: [r53-cfg3]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  cfg:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SRC_RUN: "49057535139"
+    steps:
+      - name: Dump config lines
+        run: |
+          set -uo pipefail
+          mkdir -p art
+          gh run download "$SRC_RUN" -R "$GITHUB_REPOSITORY" -D art || true
+          CFG=$(find art -name '.config' | head -1)
+          echo "cfg=$CFG"
+          if [ -z "${CFG:-}" ]; then
+            echo "::error title=cfg::no .config in artifacts: $(ls -R art | head -30 | tr '\n' ' ')"
+            exit 1
+          fi
+          L=$(grep -E '^CONFIG_(TCP_CONG_ADVANCED|TCP_CONG_BBR|TCP_CONG_BBR3|DEFAULT_TCP_CONG|ZRAM|UDMABUF|NTSYNC|BBG|KSU|KPM|SUSFS)|^# CONFIG_(TCP_CONG_BBR3|ZRAM|UDMABUF|NTSYNC|BBG) ' "$CFG" | tr '\n' ';')
+          echo "::error title=cfg-lines::$L"
+          echo "wc=$(wc -l < "$CFG")"
+          exit 1
