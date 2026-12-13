@@ -1,0 +1,70 @@
+name: r53 one-off
+
+# r51 现役组合 + BBRv3（唯一增量）。push 触发，产物传到 Release r53。
+# 与 r51 的差别只有两处：networking action 里重新打开了 BBRv3 步骤；Release 名。
+on:
+  push:
+    branches: [r53-run]
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+    with:
+      version: android12-5.10
+      android_version: android12
+      kernel_version: "5.10"
+      sublevel: "233"
+      os_patch_level: "2025-02"
+      variant: Normal
+      feature_set: SUSFS+NoMount+BBG+NET+DS+USBA+NTSync+Ptrace+Unicode+Misc
+      susfs_commit: 784ac9e6fd49bb02499b5b60c57ccc9d0c680204
+      root_flavor: sukisu-ultra
+      root_commit: 4bec532dd447e2852aa8932afa768255350c103a
+      nomount_commit: c120a438eefccf1f43ca504a25f6b38d84efd0b6
+      kernel_patches_commit: 70c394f16d82b0f85a4f07617630d82dde6d203c
+      anykernel3_commit: e1e9dce98430c5c6f231f7094a8c7f4ecaf50948
+      droidspaces_commit: 7103b9f8aa9f2b45560b52b696c722d5a6ec1e6e
+      brand_name: "9-g9d81188ebb2f-ab178"
+      keep_kmi: false
+      allow_version_mismatch: false
+      page_size: "4k"
+      stock_config_artifact: ""
+
+  publish:
+    needs: build
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Download built AnyKernel3
+        uses: actions/download-artifact@v4
+        with:
+          pattern: '*-AnyKernel3'
+          merge-multiple: true
+
+      - name: Verify and publish to release r53
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ls -l
+          ZIP=$(ls -1 *.zip | head -1)
+          sha256sum "$ZIP"
+          mkdir -p chk && unzip -o -q "$ZIP" -d chk
+          echo '-- version string --'
+          strings -a chk/Image | grep -m1 -E 'Linux version 5\.10\.' || true
+          echo '-- bbr3 --'
+          strings -a chk/Image | grep -c -i 'bbr3' || true
+          echo '-- udmabuf / zram --'
+          strings -a chk/Image | grep -m1 -i 'udmabuf' || true
+          strings -a chk/Image | grep -c -i 'zram' || true
+          gh release create r53 -R "$GITHUB_REPOSITORY" --title 'r53 = r51 + BBRv3' \
+            --notes 'r51 四合一 + BBRv3（默认算法仍是 bbr，运行时 sysctl 切 bbr3）' || true
+          gh release upload r53 -R "$GITHUB_REPOSITORY" "$ZIP" --clobber
+          gh release view r53 -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | "\(.name) \(.size)"'
