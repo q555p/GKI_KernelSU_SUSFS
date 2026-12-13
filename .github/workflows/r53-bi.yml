@@ -1,0 +1,55 @@
+name: r53 buildinfo fetch
+
+# 只做取证：把 run 49068083050 里的 BuildInfo 产物拉下来，压成 zip 发到 Release r53c。
+on:
+  push:
+    branches: [r53-bi]
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: List artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/49068083050/artifacts" \
+            --jq '.artifacts[] | "\(.name)\t\(.size_in_bytes)\texpired=\(.expired)"' | tee artifacts.txt
+
+      - name: Download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p art
+          gh run download 49068083050 -R "$GITHUB_REPOSITORY" -D art || true
+          echo "-- tree --"; ls -R art | head -80
+
+      - name: Show evidence
+        run: |
+          {
+            echo '## artifacts'; cat artifacts.txt
+            echo; echo '## abi-gate.txt'
+            f=$(find art -name 'abi-gate.txt' | head -1); echo "file=$f"; [ -n "$f" ] && cat "$f"
+            echo; echo '## config keys'
+            c=$(find art -name 'built.config' | head -1); echo "file=$c"
+            [ -n "$c" ] && grep -E 'CONFIG_(TCP_CONG|DEFAULT_TCP_CONG)|DEFAULT_TCP_CONG|CONFIG_LOCKDEP|CONFIG_DEBUG_LOCK_ALLOC|CONFIG_ZRAM' "$c"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Package and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          T=$(find art -maxdepth 1 -mindepth 1 -type d -name '*BuildInfo' | head -1)
+          echo "BI dir: ${T:-none}"
+          if [ -n "${T:-}" ]; then
+            rm -f r53-buildinfo.zip
+            ( cd "$T" && zip -q -r "$GITHUB_WORKSPACE/r53-buildinfo.zip" . )
+            ls -l "$GITHUB_WORKSPACE/r53-buildinfo.zip"
+          fi
+          gh release upload r53c -R "$GITHUB_REPOSITORY" "$GITHUB_WORKSPACE/r53-buildinfo.zip" artifacts.txt --clobber
+          gh release view r53c -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | "\(.name) \(.size)"'
