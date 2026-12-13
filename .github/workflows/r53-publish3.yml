@@ -1,0 +1,55 @@
+name: r53 publish v3
+
+# artifact 里是解包后的 AnyKernel3 目录（不是 zip），所以这里自己压。
+# 同时把 .config 里的 TCP_CONG_* 和 Image 的 sha256 写进 annotation 作为证据。
+on:
+  push:
+    branches: [r53-pub2]
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  pub:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SRC_RUN: "49057535139"
+    steps:
+      - name: Download all artifacts of the run
+        run: |
+          set -uo pipefail
+          mkdir -p art
+          gh run download "$SRC_RUN" -R "$GITHUB_REPOSITORY" -D art || true
+          echo "::error title=tree::$(ls -R art | head -50 | tr '\n' ' ')"
+
+      - name: Config evidence
+        run: |
+          set -uo pipefail
+          CFG=$(find art -name '.config' | head -1)
+          echo "cfg=$CFG"
+          if [ -n "${CFG:-}" ]; then
+            echo "::error title=cfg::$(grep -E '^CONFIG_TCP_CONG_(ADVANCED|BBR3|BBR|CUBIC)=|^CONFIG_DEFAULT_TCP_CONG=' "$CFG" | tr '\n' ' ')"
+          else
+            echo "::error title=cfg::no .config under art"
+          fi
+
+      - name: Repack AK3 and publish
+        run: |
+          set -uo pipefail
+          IMG=$(find art -name Image | head -1)
+          D=$(dirname "$IMG")
+          echo "ak3dir=$D"
+          echo "::error title=image::size=$(stat -c%s "$IMG") sha=$(sha256sum "$IMG" | cut -d' ' -f1) bbr3_hits=$(strings -a "$IMG" | grep -c -i bbr3 || true)"
+          ROOT=$PWD
+          rm -f "$ROOT/r53-ak3.zip"
+          ( cd "$D" && zip -q -r "$ROOT/r53-ak3.zip" . )
+          ZIP=$ROOT/r53-ak3.zip
+          ls -l "$ZIP"; sha256sum "$ZIP"
+          unzip -l "$ZIP" | head -15
+          gh release view r53 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+            || gh release create r53 -R "$GITHUB_REPOSITORY" --title 'r53 = r51 + BBRv3' \
+                 --notes 'r51 四合一 + BBRv3（默认算法仍是 bbr，运行时 sysctl 切 bbr3）'
+          gh release upload r53 -R "$GITHUB_REPOSITORY" "$ZIP" --clobber
+          gh release view r53 -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | "\(.name) \(.size)"'
