@@ -27,3 +27,12 @@ runs:
         python3 "${{ github.workspace }}/.github/scripts/append_fragment.py" \
           "${{ github.workspace }}/.github/actions/misc/enable-kernel-configs.fragment" \
           --dest wild_defconfig.fragment --label enable-kernel-configs
+
+    # r54-diag only: ABI-safe diagnostics (no struct layout change).
+    - name: Enable Diag-audit Configs
+      shell: bash
+      working-directory: ${{ github.workspace }}/kernel/common
+      run: |
+        python3 "${{ github.workspace }}/.github/scripts/append_fragment.py" \
+          "${{ github.workspace }}/.github/actions/misc/diag-abidetect.fragment" \
+          --dest wild_defconfig.fragment --label diag-abidetect

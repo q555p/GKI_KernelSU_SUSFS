@@ -1,0 +1,10 @@
+# --- r54 diag: ABI-safe diagnostics only.
+# None of these changes a struct layout, so the 7247-symbol ABI gate must stay at 0.
+# Deliberately excluded: LOCKDEP / PROVE_LOCKING / DEBUG_LOCK_ALLOC (dep_map inside
+# spinlock_t and struct mutex -> genksyms CRC drift -> vendor ko refuse to load),
+# and DEBUG_SPINLOCK / DEBUG_MUTEXES (same reason).
+CONFIG_DEBUG_ATOMIC_SLEEP=y
+CONFIG_DEBUG_OBJECTS=y
+CONFIG_DEBUG_OBJECTS_FREE=y
+CONFIG_DEBUG_OBJECTS_TIMERS=y
+CONFIG_DEBUG_OBJECTS_WORK=y
