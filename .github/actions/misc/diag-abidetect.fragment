@@ -1,9 +1,12 @@
-# --- r54 diag: ABI-safe diagnostics only.
-# None of these changes a struct layout, so the 7247-symbol ABI gate must stay at 0.
-# Deliberately excluded: LOCKDEP / PROVE_LOCKING / DEBUG_LOCK_ALLOC (dep_map inside
-# spinlock_t and struct mutex -> genksyms CRC drift -> vendor ko refuse to load),
-# and DEBUG_SPINLOCK / DEBUG_MUTEXES (same reason).
-CONFIG_DEBUG_ATOMIC_SLEEP=y
+# --- r54b diag: ABI-safe diagnostics only.
+# DEBUG_ATOMIC_SLEEP was REMOVED after r54 (run 49085829883) failed the ABI gate with
+# 4767 drifting symbols: it adds two fields to struct task_struct
+#   int          non_block_count;      (include/linux/sched.h:1041)
+#   unsigned long task_state_change;    (include/linux/sched.h:1338)
+# so every exported prototype that reaches task_struct gets a new genksyms CRC.
+#
+# The DEBUG_OBJECTS family below only adds extern declarations and enum constants
+# (debugobjects.h, timer.h, hrtimer.h, workqueue.h:36-51) - no struct field.
 CONFIG_DEBUG_OBJECTS=y
 CONFIG_DEBUG_OBJECTS_FREE=y
 CONFIG_DEBUG_OBJECTS_TIMERS=y
