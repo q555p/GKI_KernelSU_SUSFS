@@ -1,0 +1,56 @@
+name: r53 publish from run
+
+# 目的：从已失败的 r53 构建 run 里把产物捞出来发 Release。
+# 不重新编译（build 步骤 47 Upload Artifacts 是 success，产物在 run 里）。
+# 原 publish 作业在 `ls -1 *.zip` 上以 exit 2 退出，说明 download 之后工作区里
+# 没有扁平化的 zip；这里用 gh run download + find 兜底，并把诊断写进 annotation。
+on:
+  push:
+    branches: [r53-pub]
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  pub:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SRC_RUN: "49057535139"
+    steps:
+      - name: Inspect source run
+        run: |
+          set -uo pipefail
+          gh run view "$SRC_RUN" -R "$GITHUB_REPOSITORY" --json status,conclusion,jobs > run.json || true
+          head -c 1500 run.json || true
+          echo "::error title=runjson::$(tr -d '\n' < run.json | head -c 900)"
+
+      - name: Download AnyKernel3 artifact
+        run: |
+          set -uo pipefail
+          mkdir -p art
+          gh run download "$SRC_RUN" -R "$GITHUB_REPOSITORY" -D art -p '*AnyKernel3*' \
+            || gh run download "$SRC_RUN" -R "$GITHUB_REPOSITORY" -D art || true
+          echo "::error title=art-tree::$(ls -lR art | head -40 | tr '\n' ' ')"
+
+      - name: Publish
+        run: |
+          set -uo pipefail
+          ZIP=$(find art -name '*.zip' | head -1)
+          if [ -z "${ZIP:-}" ]; then
+            echo "::error title=nozip::no zip under art - $(ls -lR art | head -30 | tr '\n' ' ')"
+            exit 1
+          fi
+          echo "zip=$ZIP"
+          sha256sum "$ZIP"
+          rm -rf chk && mkdir -p chk && unzip -o -q "$ZIP" -d chk
+          ls -l chk
+          strings -a chk/Image | grep -m1 -E 'Linux version 5\.10\.' || true
+          B3=$(strings -a chk/Image | grep -c -i 'bbr3' || true)
+          echo "::error title=image-check::bbr3_hits=$B3 image=$(stat -c%s chk/Image) sha=$(sha256sum chk/Image | cut -d' ' -f1)"
+          gh release view r53 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+            || gh release create r53 -R "$GITHUB_REPOSITORY" --title 'r53 = r51 + BBRv3' \
+                 --notes 'r51 四合一 + BBRv3（默认算法仍是 bbr，运行时 sysctl 切 bbr3）'
+          gh release upload r53 -R "$GITHUB_REPOSITORY" "$ZIP" --clobber
+          gh release view r53 -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | "\(.name) \(.size)"'
