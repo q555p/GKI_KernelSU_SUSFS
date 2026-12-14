@@ -87,7 +87,7 @@ runs:
           exit 1
         fi
         if [ -e "$directory" ]; then
-          echo "Refusing to reuse an existing root checkout: $directory" >&2
+          echo "Refusing to reuse an existing root checkout: $directory." >&2
           exit 1
         fi
 
@@ -161,6 +161,32 @@ runs:
         echo "ROOT_MANAGER=$manager" >> "$GITHUB_ENV"
         echo "ROOT_VERSION=$root_version" >> "$GITHUB_ENV"
         echo "ROOT_COMMIT=$actual_commit" >> "$GITHUB_ENV"
+
+    - name: Strip branch suffix from SukiSU Nova version banner
+      if: inputs.flavor == 'sukisu-nova'
+      shell: bash
+      working-directory: ${{ github.workspace }}/kernel
+      run: |
+        # SukiSU Nova 的 version.mk 会把分支名编进 KSU_VERSION_FULL
+        # （v<tag>-<sha>@<branch>）。分支名随构建分支变化，产物就不可比，
+        # 也把仓库分支暴露在镜像里。这里去掉 @<branch>，只留 v<tag>-<sha>。
+        # 上游若改了写法，宁可失败也不要静默保留标记。
+        F="SukiSU-Nova/kernel/kbuild-config/version.mk"
+        if [ ! -f "$F" ]; then
+          echo "ERROR: $F not found; cannot normalize KSU_VERSION_FULL." >&2
+          exit 1
+        fi
+        if ! grep -qF '@$(call git_branch)' "$F"; then
+          echo 'ERROR: version.mk no longer contains @$(call git_branch); upstream layout changed.' >&2
+          exit 1
+        fi
+        sed -i 's/@\$(call git_branch)//' "$F"
+        grep -n 'KSU_VERSION_FULL :=' "$F"
+        if grep -qF '@$(call git_branch)' "$F"; then
+          echo "ERROR: branch suffix still present after sed." >&2
+          exit 1
+        fi
+        echo "KSU_VERSION_FULL is now branch-free (display only; KSU_VERSION/uapi untouched)."
 
     - name: Enable root configuration
       shell: bash
