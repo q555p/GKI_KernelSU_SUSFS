@@ -1,0 +1,99 @@
+name: r56 metadata recovery (BuildInfo + NoMount module)
+
+# 重跑 r56 的同一组 pin，只为拿回 build-metadata 产出的 BuildInfo：
+#   - built.config / build-reports / metadata.json（r56 那次被已知 CI bug 吞掉）
+#   - NoMount userspace 模块（一次性工作流原本不产出）
+# 发布到独立的 r56-meta Release，不碰已有 r56 的资产。
+on:
+  push:
+    branches: [r56-meta]
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  nomount:
+    uses: ./.github/workflows/nomount-module.yml
+    with:
+      commit: bf88c76e1e217263ec26876de519c8813376cd2d
+
+  build:
+    uses: ./.github/workflows/build.yml
+    with:
+      version: android12-5.10
+      android_version: android12
+      kernel_version: "5.10"
+      sublevel: "233"
+      os_patch_level: "2025-02"
+      variant: Normal
+      feature_set: SUSFS+NoMount+BBG+NET+DS+USBA+NTSync+Ptrace+Unicode+Misc
+      susfs_commit: cfa08c385724de6a7c172a0e024b69ca3cd92953
+      root_flavor: sukisu-nova
+      root_commit: ff3502b14d701d4151d8d77caa8360ceca1a1967
+      nomount_commit: bf88c76e1e217263ec26876de519c8813376cd2d
+      kernel_patches_commit: 70c394f16d82b0f85a4f07617630d82dde6d203c
+      anykernel3_commit: e1e9dce98430c5c6f231f7094a8c7f4ecaf50948
+      droidspaces_commit: 7103b9f8aa9f2b45560b52b696c722d5a6ec1e6e
+      brand_name: "9-g9d81188ebb2f-ab178"
+      keep_kmi: false
+      allow_version_mismatch: false
+      page_size: "4k"
+      stock_config_artifact: ""
+
+  publish:
+    needs:
+      - build
+      - nomount
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Collect artifacts and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          ROOT=$PWD
+          mkdir -p art
+          gh run download "${{ github.run_id }}" -R "$GITHUB_REPOSITORY" -D art || true
+          echo "-- tree --"; ls -R art | head -120
+
+          IMG=$(find art -name Image | head -1)
+          if [ -n "${IMG:-}" ]; then
+            D=$(dirname "$IMG")
+            rm -f "$ROOT/r56-meta-ak3.zip"
+            ( cd "$D" && zip -q -r "$ROOT/r56-meta-ak3.zip" . )
+            echo "image_sha256=$(sha256sum "$IMG" | cut -d' ' -f1)"
+          fi
+
+          NM=$(find art -maxdepth 2 -type d -name 'NoMount-Metamodule*' | head -1)
+          if [ -n "${NM:-}" ]; then
+            rm -f "$ROOT/nomount-metamodule.zip"
+            ( cd "$NM" && zip -q -r "$ROOT/nomount-metamodule.zip" . )
+            echo "nomount_dir=$NM"
+            cat "$NM/module.prop" 2>/dev/null || true
+          fi
+
+          BI=$(find art -maxdepth 1 -mindepth 1 -type d -name '*-BuildInfo' | head -1)
+          if [ -n "${BI:-}" ]; then
+            rm -f "$ROOT/r56-meta-buildinfo.zip"
+            ( cd "$BI" && zip -q -r "$ROOT/r56-meta-buildinfo.zip" . )
+            echo "---- BuildInfo ----"
+            ls -l "$BI"
+            [ -f "$BI/built.config" ] && echo "built.config lines: $(wc -l < "$BI/built.config")"
+            [ -d "$BI/build-reports" ] && ls -l "$BI/build-reports"
+          else
+            echo "WARNING: no BuildInfo artifact in this run" >&2
+          fi
+
+          ls -l *.zip || true
+          sha256sum *.zip || true
+
+          gh release create r56-meta -R "$GITHUB_REPOSITORY" \
+            --title 'r56-meta = r56 pins, metadata recovery only' \
+            --notes 'Same pins as r56. Regenerated to recover BuildInfo (built.config + ABI report) and the NoMount metamodule that the one-off never produced. Flash r56, not this.' || true
+          gh release upload r56-meta -R "$GITHUB_REPOSITORY" ./*.zip --clobber
+          gh release view r56-meta -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | "\(.name) \(.size)"'

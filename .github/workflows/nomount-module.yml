@@ -1,1 +1,61 @@
-.github/workflows/nomount-module.yml placeholder
+name: NoMount metamodule (reusable)
+
+# Produces the same `NoMount-Metamodule-<version>-<sha7>` artifact that
+# main.yml's build-nomount-module job creates, so one-off workflows can hand
+# build-metadata a real module instead of an N/A placeholder.
+
+on:
+  workflow_call:
+    inputs:
+      commit:
+        description: 'Full 40-character NoMount commit SHA'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-nomount-module:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Validate NoMount commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          COMMIT="${{ inputs.commit }}"
+          if ! [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "NoMount commit must be a full 40-character SHA." >&2
+            exit 2
+          fi
+          echo "NoMount commit: ${COMMIT}"
+
+      - name: Build NoMount metamodule (nm only, no .ko)
+        id: buildmod
+        uses: ./.github/actions/nomount-metamodule
+        with:
+          commit: ${{ inputs.commit }}
+
+      - name: Name the NoMount metamodule artifact
+        id: nmname
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="${{ steps.buildmod.outputs.module_dir }}"
+          ver="$(awk -F= '/^version=/{print $2; exit}' "$dir/module.prop" 2>/dev/null || true)"
+          ver="${ver:-unknown}"
+          ver="${ver// /_}"; ver="${ver//\//_}"
+          sha="${{ steps.buildmod.outputs.commit }}"
+          echo "name=NoMount-Metamodule-${ver}-${sha:0:7}" >> "$GITHUB_OUTPUT"
+          echo "NoMount artifact: NoMount-Metamodule-${ver}-${sha:0:7}"
+
+      - name: Upload NoMount metamodule
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.nmname.outputs.name }}
+          path: ${{ steps.buildmod.outputs.module_dir }}
+          if-no-files-found: error
+          compression-level: 0
