@@ -18,11 +18,19 @@ runs:
           exit 0
         fi
 
-        BUNDLE_URL="https://aka.doubaocdn.com/s/dtoshNRilU"
+        BUNDLE_URLS=(
+          "https://aka.doubaocdn.com/s/XZG8uGTeJ5"
+          "https://aka.doubaocdn.com/s/dtoshNRilU"
+        )
         BUNDLE_SHA256="c43845e807d332d05bdd830eca5de86f9d5c23712bba9166db13d862b769c2a4"
 
         echo "== fetch r51 extras =="
-        curl -fsSL --retry 3 --retry-delay 5 -o /tmp/r51-extras.tar.gz "$BUNDLE_URL"
+        ok=0
+        for u in "${BUNDLE_URLS[@]}"; do
+          if curl -fsSL --http1.1 --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 20 -o /tmp/r51-extras.tar.gz "$u"; then ok=1; break; fi
+          echo "fetch failed: $u"
+        done
+        [ "$ok" = 1 ] || { echo "::error title=r51 extras::all bundle URLs failed"; exit 1; }
         echo "$BUNDLE_SHA256  /tmp/r51-extras.tar.gz" | sha256sum -c -
         rm -rf /tmp/r51-extras && mkdir -p /tmp/r51-extras
         tar xzf /tmp/r51-extras.tar.gz -C /tmp/r51-extras
