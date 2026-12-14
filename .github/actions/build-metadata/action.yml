@@ -56,6 +56,7 @@ runs:
 
         resolve_artifact() {
           local artifact_name="$1"
+          local optional="${2:-false}"
           local page=1
           local match=""
           local page_file
@@ -67,7 +68,14 @@ runs:
           # the run's list for a second or two. Retry the whole lookup before
           # calling it missing, otherwise a just-uploaded artifact reads as
           # absent and fails the step.
-          for attempt in 1 2 3 4 5 6; do
+          # One-off builds have no NoMount module job, so an optional lookup must
+          # not sit in the retry loop for a minute waiting on an artifact that
+          # will never appear.
+          local attempts=6
+          if [ "$optional" = "true" ]; then
+            attempts=1
+          fi
+          for attempt in $(seq 1 "$attempts"); do
             page=1
             match=""
 
@@ -96,12 +104,16 @@ runs:
             if [ -n "$match" ]; then
               break
             fi
-            echo "  artifact '$artifact_name' not listed yet (attempt ${attempt}/6); re-querying in 10s" >&2
+            echo "  artifact '$artifact_name' not listed yet (attempt ${attempt}/${attempts}); re-querying in 10s" >&2
             sleep 10
           done
 
           rm -f "$page_file"
           if [ -z "$match" ]; then
+            if [ "$optional" = "true" ]; then
+              # Signal "absent" to the caller without failing the step.
+              return 1
+            fi
             echo "Expected exactly one available artifact named ${artifact_name}." >&2
             exit 1
           fi
@@ -111,10 +123,26 @@ runs:
         read -r kernel_artifact_url kernel_artifact_sha256 < <(
           resolve_artifact "${{ inputs.file_name }}-AnyKernel3"
         )
+        # A one-off workflow only runs build.yml, while the NoMount metamodule is
+        # produced by a separate job in main.yml. Treat a missing module artifact
+        # as "not built in this run" instead of failing the whole metadata step:
+        # the kernel artifact is already built and verified at this point, and
+        # losing built.config / the ABI report over an optional userspace module
+        # is strictly worse than recording it as N/A.
+        NOMOUNT_ARTIFACT="absent"
         if [ "$NOMOUNT_ENABLED" = "true" ]; then
-          read -r nomount_module_url nomount_module_sha256 < <(
-            resolve_artifact "NoMount-Metamodule"
-          )
+          NOMOUNT_LINE=""
+          if ! NOMOUNT_LINE="$(resolve_artifact "NoMount-Metamodule" "true")"; then
+            NOMOUNT_LINE=""
+          fi
+          if [ -n "$NOMOUNT_LINE" ]; then
+            read -r nomount_module_url nomount_module_sha256 <<< "$NOMOUNT_LINE"
+            NOMOUNT_ARTIFACT="present"
+          else
+            echo "::warning::No NoMount-Metamodule artifact in this run (one-off build); recording it as N/A" >&2
+            nomount_module_url="N/A"
+            nomount_module_sha256="N/A"
+          fi
         else
           nomount_module_url="N/A"
           nomount_module_sha256="N/A"
@@ -189,12 +217,20 @@ runs:
           .catalog.flashability == "not-guaranteed" and
           .catalog.boot == "not-guaranteed"
         ' "$metadata_file" > /dev/null || { echo "ERROR: build metadata validation failed (see $metadata_file)" >&2; exit 1; }
-        if [ "$NOMOUNT_ENABLED" = "true" ]; then
+        if [ "$NOMOUNT_ENABLED" = "true" ] && [ "$NOMOUNT_ARTIFACT" = "present" ]; then
           jq -e '
             (.nomount_commit | test("^[0-9a-f]{40}$")) and
             (.nomount_metamodule.commit == .nomount_commit) and
             (.nomount_metamodule.artifact_url | startswith("https://")) and
             (.nomount_metamodule.sha256 | test("^sha256:[0-9a-f]{64}$"))
+          ' "$metadata_file" > /dev/null || { echo "ERROR: build metadata validation failed (see $metadata_file)" >&2; exit 1; }
+        elif [ "$NOMOUNT_ENABLED" = "true" ]; then
+          # Enabled in config, but this run never produced the userspace module.
+          jq -e '
+            (.nomount_commit | test("^[0-9a-f]{40}$")) and
+            (.nomount_metamodule.commit == .nomount_commit) and
+            (.nomount_metamodule.artifact_url == "N/A") and
+            (.nomount_metamodule.sha256 == "N/A")
           ' "$metadata_file" > /dev/null || { echo "ERROR: build metadata validation failed (see $metadata_file)" >&2; exit 1; }
         else
           jq -e '
@@ -216,4 +252,3 @@ runs:
           echo '```'
           echo
         } >> "$summary_file"
-
