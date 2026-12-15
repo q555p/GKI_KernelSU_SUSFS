@@ -29,10 +29,8 @@ CONFIG_IPVLAN=y
 # CONFIG_IPVLAN_L3S is not set
 CONFIG_SECURITY_YAMA=y
 
-# KPM comes from the SukiSU-Ultra checkout, absent from the stock .config;
-# legacy-fragment.config re-enables it after olddefconfig and fails the build
-# if it still is not on.
-CONFIG_KPM=y
+# r58-diag no-root build: CONFIG_KPM only exists in the root (KSU) tree, so it
+# is omitted here; root builds still get it from the SukiSU checkout.
 
 # --- r45 network batch 1 (container/overlay + diagnostics)
 CONFIG_VXLAN=y
