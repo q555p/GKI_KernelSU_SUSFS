@@ -21,7 +21,7 @@ jobs:
       sublevel: "233"
       os_patch_level: "2025-02"
       variant: Normal
-      feature_set: Misc
+      feature_set: Misc+NET
       susfs_commit: ""
       root_flavor: none
       root_commit: ""
