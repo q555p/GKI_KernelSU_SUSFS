@@ -1,24 +1,19 @@
-name: r58 one-off build
+name: r58 diag no-root build
 
 # r58 = 跟到 SukiSU Nova builtin@5803ed42（UAPI 7，含 UID policy 快照）。
 # 其余 pin（SUSFS/NoMount/patches/AnyKernel3）与 r57 一致。
 on:
   push:
-    branches: [r58-run]
+    branches: [r58-diag]
 
 env:
-  RELEASE_TAG: r58
+  RELEASE_TAG: r58-diag
 
 permissions:
   contents: write
   actions: write
 
 jobs:
-  nomount:
-    uses: ./.github/workflows/nomount-module.yml
-    with:
-      commit: bf88c76e1e217263ec26876de519c8813376cd2d
-
   build:
     uses: ./.github/workflows/build.yml
     with:
@@ -28,11 +23,11 @@ jobs:
       sublevel: "233"
       os_patch_level: "2025-02"
       variant: Normal
-      feature_set: SUSFS+NoMount+BBG+NET+DS+USBA+NTSync+Ptrace+Unicode+Misc
-      susfs_commit: cfa08c385724de6a7c172a0e024b69ca3cd92953
-      root_flavor: sukisu-nova
-      root_commit: 5803ed42d1076c18fd4a9a2f8affa24a5fd0876a
-      nomount_commit: bf88c76e1e217263ec26876de519c8813376cd2d
+      feature_set: Misc
+      susfs_commit: ""
+      root_flavor: none
+      root_commit: ""
+      nomount_commit: ""
       kernel_patches_commit: 70c394f16d82b0f85a4f07617630d82dde6d203c
       anykernel3_commit: e1e9dce98430c5c6f231f7094a8c7f4ecaf50948
       droidspaces_commit: 7103b9f8aa9f2b45560b52b696c722d5a6ec1e6e
@@ -45,7 +40,6 @@ jobs:
   publish:
     needs:
       - build
-      - nomount
     if: ${{ always() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
