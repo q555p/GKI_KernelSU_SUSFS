@@ -23,7 +23,7 @@ jobs:
       sublevel: "233"
       os_patch_level: "2025-02"
       variant: Normal
-      feature_set: Misc
+      feature_set: BBG+NET+DS+USBA+NTSync+Ptrace+Unicode+Misc
       susfs_commit: ""
       root_flavor: none
       root_commit: ""
