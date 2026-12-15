@@ -49,8 +49,8 @@ runs:
         fi
         grep -q 'waiter_task' kernel/locking/rtmutex.c
 
-        echo "== ZRAM LZ4 1.9.x + NEON =="
-        KROOT="$PWD" bash /tmp/r51-extras/zram-lz4-neon/install-zram-lz4.sh
+        echo "== ZRAM LZ4 1.9.x + NEON (SKIPPED for r58-nolz4 diagnostic) =="
+        # KROOT="$PWD" bash /tmp/r51-extras/zram-lz4-neon/install-zram-lz4.sh
 
         echo "== CONFIG_UDMABUF / ZSMALLOC / ZRAM =="
         # 原厂 1.1.478 的 .config 里 ZSMALLOC 是 not set，ZRAM 因此连符号都不存在；
