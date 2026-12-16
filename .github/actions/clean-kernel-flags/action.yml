@@ -4,8 +4,9 @@ description: 'Clean dirty flags'
 runs:
   using: "composite"
   steps:
-    - name: TB320FC extras - CVE-2026-43499 / LZ4 NEON / ZRAM / UDMABUF
-      # r51 专用：CVE 补丁是 5.10 原生版本，ZRAM 素材按 5.10 的 lib/lz4 布局改写。
+    - name: TB320FC extras - CVE-2026-43499 / LZ4 NEON / UDMABUF (no ZRAM)
+      # r59 专用：沿用 r51 extras，但不启用 CONFIG_ZSMALLOC/CONFIG_ZRAM。
+      # r58 诊断已证实这两个符号会把 recovery 卡死在第一屏。
       # 其他内核版本必须跳过，不能把不匹配的补丁硬打上去。
       shell: bash
       working-directory: ${{ github.workspace }}/kernel/common
@@ -49,24 +50,17 @@ runs:
         fi
         grep -q 'waiter_task' kernel/locking/rtmutex.c
 
-        echo "== ZRAM LZ4 1.9.x + NEON =="
+        echo "== LZ4 1.9.x + NEON (lib/lz4) =="
         KROOT="$PWD" bash /tmp/r51-extras/zram-lz4-neon/install-zram-lz4.sh
 
-        echo "== CONFIG_UDMABUF / ZSMALLOC / ZRAM =="
-        # 原厂 1.1.478 的 .config 里 ZSMALLOC 是 not set，ZRAM 因此连符号都不存在；
-        # 不显式开这两项，换 lib/lz4 只是给 f2fs/incfs 做了嫁衣，zram 设备压根不存在。
-        # 注意：这个 5.10 GKI 树没有 ZRAM_DEF_COMP_* choice，默认压缩器写在代码里，
-        # 写进 fragment 会被 verify-fragment 闸门当成未落地符号打回。
-        for sym in CONFIG_UDMABUF=y CONFIG_ZSMALLOC=y CONFIG_ZRAM=y; do
-          grep -qx "$sym" wild_defconfig.fragment 2>/dev/null || echo "$sym" >> wild_defconfig.fragment
-        done
-        for sym in CONFIG_UDMABUF=y CONFIG_ZSMALLOC=y CONFIG_ZRAM=y; do
-          grep -qx "$sym" wild_defconfig.fragment
-        done
+        echo "== CONFIG_UDMABUF only (ZSMALLOC/ZRAM intentionally off) =="
+        sym=CONFIG_UDMABUF=y
+        grep -qx "$sym" wild_defconfig.fragment 2>/dev/null || echo "$sym" >> wild_defconfig.fragment
+        grep -qx "CONFIG_UDMABUF=y" wild_defconfig.fragment
         echo '-- fragment tail --'
         tail -6 wild_defconfig.fragment
 
-        echo "r51 extras: ok"
+        echo "r59 extras: ok"
 
     - name: Clean Dirty Flags and ABI Exports
       shell: bash
