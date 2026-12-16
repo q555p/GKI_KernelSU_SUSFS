@@ -35,19 +35,7 @@ runs:
         rm -rf /tmp/r51-extras && mkdir -p /tmp/r51-extras
         tar xzf /tmp/r51-extras.tar.gz -C /tmp/r51-extras
 
-        echo "== CVE-2026-43499 (rtmutex) =="
-        P=/tmp/r51-extras/cve-2026-43499-rtmutex-5.10-native.patch
-        if git apply --check "$P" 2>/dev/null; then
-          git apply "$P"
-          echo "applied: git apply"
-        elif patch -p1 --dry-run --forward < "$P" >/dev/null 2>&1; then
-          patch -p1 --forward --no-backup-if-mismatch < "$P"
-          echo "applied: patch -p1"
-        else
-          echo "::error title=CVE patch::rtmutex.c 两路都不匹配，拒绝带半截补丁构建"
-          exit 1
-        fi
-        grep -q 'waiter_task' kernel/locking/rtmutex.c
+        echo "== CVE-2026-43499 (rtmutex) SKIPPED for r58-nocve diagnostic =="
 
         echo "== ZRAM LZ4 1.9.x + NEON =="
         KROOT="$PWD" bash /tmp/r51-extras/zram-lz4-neon/install-zram-lz4.sh
