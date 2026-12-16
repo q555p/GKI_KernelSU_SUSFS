@@ -1,0 +1,62 @@
+name: r58 bbg diag build
+
+on:
+  push:
+    branches: [r58-bbg]
+
+env:
+  RELEASE_TAG: r58-bbg
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+    with:
+      version: android12-5.10
+      android_version: android12
+      kernel_version: "5.10"
+      sublevel: "233"
+      os_patch_level: "2025-02"
+      variant: Normal
+      feature_set: Misc+NET+BBG
+      susfs_commit: ""
+      root_flavor: none
+      root_commit: ""
+      nomount_commit: ""
+      kernel_patches_commit: 70c394f16d82b0f85a4f07617630d82dde6d203c
+      anykernel3_commit: e1e9dce98430c5c6f231f7094a8c7f4ecaf50948
+      droidspaces_commit: 7103b9f8aa9f2b45560b52b696c722d5a6ec1e6e
+      brand_name: "9-g9d81188ebb2f-ab178"
+      keep_kmi: false
+      allow_version_mismatch: false
+      page_size: "4k"
+      stock_config_artifact: ""
+
+  publish:
+    needs:
+      - build
+    if: ${{ always() && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Collect artifacts and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          ROOT=$PWD
+          REL="${{ env.RELEASE_TAG }}"
+          mkdir -p art
+          gh run download "${{ github.run_id }}" -R "$GITHUB_REPOSITORY" -D art || true
+          IMG=$(find art -name Image | head -1)
+          [ -n "${IMG:-}" ] || { echo "FATAL: no Image"; exit 1; }
+          ( cd "$(dirname "$IMG")" && zip -q -r "$ROOT/${REL}-ak3.zip" . )
+          echo "image_sha256=$(sha256sum "$IMG" | cut -d' ' -f1)"
+          ls -l *.zip || true
+          gh release create "$REL" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$REL" --notes "One-off build from ${{ github.ref_name }} @ $GITHUB_SHA" || true
+          gh release upload "$REL" -R "$GITHUB_REPOSITORY" ./*.zip --clobber
