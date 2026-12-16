@@ -4,28 +4,23 @@ description: 'Clean dirty flags'
 runs:
   using: "composite"
   steps:
-    - name: TB320FC extras - CVE-2026-43499 / LZ4 NEON / ZRAM / UDMABUF
+    - name: TB320FC extras - ZRAM/ZSMALLOC only
       shell: bash
       working-directory: ${{ github.workspace }}/kernel/common
       run: |
         set -euo pipefail
-        echo "r58-noextras diagnostic: skip TB320FC extras entirely"
+        echo "r58-zramcfg diagnostic: only CONFIG_ZSMALLOC=y + CONFIG_ZRAM=y"
+        for sym in CONFIG_ZSMALLOC=y CONFIG_ZRAM=y; do
+          grep -qx "$sym" wild_defconfig.fragment 2>/dev/null || echo "$sym" >> wild_defconfig.fragment
+        done
+        grep -qx "CONFIG_ZSMALLOC=y" wild_defconfig.fragment
+        grep -qx "CONFIG_ZRAM=y" wild_defconfig.fragment
 
     - name: Clean Dirty Flags and ABI Exports
       shell: bash
       working-directory: ${{ github.workspace }}/kernel
       run: |
-        # Clean dirty flags and ABI exports based on build system
-        if [ -f "build/build.sh" ]; then
-          # Old build system (5.10, 5.15, early 6.1)
-          sed -i 's/-dirty//' common/scripts/setlocalversion
-        else
-          # Bazel build system (newer kernels)
-          sed -i "/stable_scmversion_cmd/s/-maybe-dirty//g" build/kernel/kleaf/impl/stamp.bzl
-          sed -i 's/-dirty//' common/scripts/setlocalversion
-        fi
-
-        # Commit changes to avoid dirty state during build
+        sed -i 's/-dirty//' common/scripts/setlocalversion
         cd ${{ github.workspace }}/kernel/common
         git add .
         git commit -m "Wild: Clean Dirty Flag"
