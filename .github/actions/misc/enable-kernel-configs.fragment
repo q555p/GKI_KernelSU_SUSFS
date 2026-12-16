@@ -29,6 +29,9 @@ CONFIG_IPVLAN=y
 # CONFIG_IPVLAN_L3S is not set
 CONFIG_SECURITY_YAMA=y
 
+# r58-nodevtmpfs diagnostic: match stock CONFIG_DEVTMPFS=n
+# CONFIG_DEVTMPFS is not set
+
 # r58-diag no-root build: CONFIG_KPM only exists in the root (KSU) tree, so it
 # is omitted here; root builds still get it from the SukiSU checkout.
 
