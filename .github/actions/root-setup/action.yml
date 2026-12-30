@@ -41,7 +41,7 @@ runs:
             manager="SukiSU-Ultra Manager"
             ;;
           sukisu-nova)
-            repo="https://git.zako.shirkneko.top:20004/shirkneko/SukiSU.git"
+            repo="https://git.nya.shirkneko.top:20003/shirkneko/SukiSU.git"
             directory="SukiSU-Nova"
             manager="SukiSU Nova Manager"
             ;;
@@ -91,8 +91,23 @@ runs:
           exit 1
         fi
 
-        git clone --no-checkout "$repo" "$directory"
-        git -C "$directory" fetch --depth=1 origin "$expected_commit"
+        clone_ok=0
+        for url in "$repo" "https://git.zako.shirkneko.top:20004/shirkneko/SukiSU.git"; do
+          if [ "$flavor" != "sukisu-nova" ] && [ "$url" != "$repo" ]; then
+            continue
+          fi
+          rm -rf "$directory"
+          if GIT_TERMINAL_PROMPT=0 timeout -k 10 240 git clone --no-checkout "$url" "$directory" \
+            && GIT_TERMINAL_PROMPT=0 timeout -k 10 120 git -C "$directory" fetch --depth=1 origin "$expected_commit"; then
+            clone_ok=1
+            break
+          fi
+          echo "WARNING: clone of $url failed; trying next mirror" >&2
+        done
+        if [ "$clone_ok" != "1" ]; then
+          echo "ERROR: could not clone root implementation ($flavor)." >&2
+          exit 1
+        fi
         git -C "$directory" checkout --detach "$expected_commit"
         actual_commit="$(git -C "$directory" rev-parse HEAD)"
         if [ "$actual_commit" != "$expected_commit" ]; then
