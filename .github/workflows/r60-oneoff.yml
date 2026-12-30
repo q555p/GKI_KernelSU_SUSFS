@@ -1,7 +1,8 @@
 name: r60 one-off build
 
 # r60 = r59 stack on GKI android12-5.10-lts (5.10.276, final 5.10 release)
-#       + latest SukiSU-Nova builtin (resolved at run time), SUSFS, NoMount.
+#       + latest SukiSU-Nova builtin (c776d8ab, 2026-12-17; resolver moved to
+#         git.nya.shirkneko.top:20003), latest SUSFS + NoMount.
 on:
   push:
     branches: [r60-run]
@@ -14,38 +15,12 @@ permissions:
   actions: write
 
 jobs:
-  resolve-nova:
-    runs-on: ubuntu-latest
-    outputs:
-      nova_sha: ${{ steps.nova.outputs.sha }}
-    steps:
-      - name: Resolve SukiSU-Nova builtin HEAD
-        id: nova
-        shell: bash
-        run: |
-          set -euo pipefail
-          for i in 1 2 3; do
-            rm -f /tmp/nova.out /tmp/nova.err /tmp/nova.sha
-            GIT_TERMINAL_PROMPT=0 timeout -k 5 60 git ls-remote https://git.zako.shirkneko.top:20004/shirkneko/SukiSU.git refs/heads/builtin > /tmp/nova.out 2> /tmp/nova.err || true
-            SHA=$(awk '{print $1; exit}' /tmp/nova.out 2>/dev/null || true)
-            if [ "${#SHA}" = "40" ]; then
-              echo "Nova builtin HEAD = $SHA"
-              echo "sha=$SHA" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            echo "resolve attempt $i failed (sha='${SHA:-}'; err: $(head -2 /tmp/nova.err | tr '\n' ' '))" >&2
-            sleep 5
-          done
-          echo "ERROR: could not resolve SukiSU-Nova builtin HEAD" >&2
-          exit 1
-
   nomount:
     uses: ./.github/workflows/nomount-module.yml
     with:
       commit: cba19ac9199a06fb808a8bd1e4c2ca13a5d43e41
 
   build:
-    needs: [resolve-nova]
     uses: ./.github/workflows/build.yml
     with:
       version: android12-5.10
@@ -57,7 +32,7 @@ jobs:
       feature_set: SUSFS+NoMount+BBG+NET+DS+USBA+NTSync+Ptrace+Unicode+Misc
       susfs_commit: 276b2328194da6700bf4df0475d9a6ea76032934
       root_flavor: sukisu-nova
-      root_commit: ${{ needs.resolve-nova.outputs.nova_sha }}
+      root_commit: c776d8abddc2e67a4cfed5f2b6acff0f6869ada1
       nomount_commit: cba19ac9199a06fb808a8bd1e4c2ca13a5d43e41
       kernel_patches_commit: 70c394f16d82b0f85a4f07617630d82dde6d203c
       anykernel3_commit: e1e9dce98430c5c6f231f7094a8c7f4ecaf50948
