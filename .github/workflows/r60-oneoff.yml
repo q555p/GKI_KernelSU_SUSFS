@@ -1,0 +1,126 @@
+name: r60 one-off build
+
+# r60 = r59 stack on GKI android12-5.10-lts (5.10.276, final 5.10 release)
+#       + latest SukiSU-Nova builtin (resolved at run time), SUSFS, NoMount.
+on:
+  push:
+    branches: [r60-run]
+
+env:
+  RELEASE_TAG: r60
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  resolve-nova:
+    runs-on: ubuntu-latest
+    outputs:
+      nova_sha: ${{ steps.nova.outputs.sha }}
+    steps:
+      - name: Resolve SukiSU-Nova builtin HEAD
+        id: nova
+        shell: bash
+        run: |
+          set -euo pipefail
+          for i in 1 2 3 4 5; do
+            SHA=$(timeout 90 git ls-remote https://git.zako.shirkneko.top:20004/shirkneko/SukiSU.git refs/heads/builtin 2>/dev/null | awk '{print $1; exit}' || true)
+            if [ "${#SHA}" = "40" ]; then
+              echo "Nova builtin HEAD = $SHA"
+              echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "resolve attempt $i failed (sha='${SHA:-}')" >&2
+            sleep 10
+          done
+          echo "ERROR: could not resolve SukiSU-Nova builtin HEAD" >&2
+          exit 1
+
+  nomount:
+    uses: ./.github/workflows/nomount-module.yml
+    with:
+      commit: cba19ac9199a06fb808a8bd1e4c2ca13a5d43e41
+
+  build:
+    needs: [resolve-nova]
+    uses: ./.github/workflows/build.yml
+    with:
+      version: android12-5.10
+      android_version: android12
+      kernel_version: "5.10"
+      sublevel: "276"
+      os_patch_level: "lts"
+      variant: Normal
+      feature_set: SUSFS+NoMount+BBG+NET+DS+USBA+NTSync+Ptrace+Unicode+Misc
+      susfs_commit: 276b2328194da6700bf4df0475d9a6ea76032934
+      root_flavor: sukisu-nova
+      root_commit: ${{ needs.resolve-nova.outputs.nova_sha }}
+      nomount_commit: cba19ac9199a06fb808a8bd1e4c2ca13a5d43e41
+      kernel_patches_commit: 70c394f16d82b0f85a4f07617630d82dde6d203c
+      anykernel3_commit: e1e9dce98430c5c6f231f7094a8c7f4ecaf50948
+      droidspaces_commit: 7103b9f8aa9f2b45560b52b696c722d5a6ec1e6e
+      brand_name: "9-g9d81188ebb2f-ab178"
+      keep_kmi: false
+      allow_version_mismatch: false
+      page_size: "4k"
+      stock_config_artifact: ""
+
+  publish:
+    needs:
+      - build
+      - nomount
+    if: ${{ always() && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Collect artifacts and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          ROOT=$PWD
+          REL="${{ env.RELEASE_TAG }}"
+          mkdir -p art
+          gh run download "${{ github.run_id }}" -R "$GITHUB_REPOSITORY" -D art || true
+          echo "-- tree --"; ls -R art | head -120
+
+          IMG=$(find art -name Image | head -1)
+          if [ -z "${IMG:-}" ]; then
+            echo "FATAL: no Image artifact in this run" >&2
+            exit 1
+          fi
+          ( cd "$(dirname "$IMG")" && zip -q -r "$ROOT/${REL}-ak3.zip" . )
+          echo "image_sha256=$(sha256sum "$IMG" | cut -d' ' -f1)"
+
+          NM=$(find art -maxdepth 2 -type d -name 'NoMount-Metamodule*' | head -1)
+          if [ -n "${NM:-}" ]; then
+            ( cd "$NM" && zip -q -r "$ROOT/nomount-metamodule.zip" . )
+            echo "nomount_dir=$NM"
+            cat "$NM/module.prop" 2>/dev/null || true
+          else
+            echo "WARNING: no NoMount-Metamodule artifact (build-metadata should record N/A)" >&2
+          fi
+
+          BI=$(find art -maxdepth 1 -mindepth 1 -type d -name '*-BuildInfo' | head -1)
+          if [ -n "${BI:-}" ]; then
+            ( cd "$BI" && zip -q -r "$ROOT/${REL}-buildinfo.zip" . )
+            echo "---- BuildInfo ----"
+            ls -l "$BI"
+            [ -f "$BI/built.config" ] && echo "built.config lines: $(wc -l < "$BI/built.config")"
+            [ -d "$BI/build-reports" ] && ls -l "$BI/build-reports"
+          else
+            echo "WARNING: no BuildInfo artifact in this run" >&2
+          fi
+
+          ls -l *.zip || true
+          sha256sum *.zip || true
+
+          gh release create "$REL" -R "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "$REL" \
+            --notes "One-off build from ${{ github.ref_name }} @ $GITHUB_SHA" || true
+          gh release upload "$REL" -R "$GITHUB_REPOSITORY" ./*.zip --clobber
+          gh release view "$REL" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | "\(.name) \(.size)"'
