@@ -1,0 +1,33 @@
+name: probe276
+on:
+  push:
+    branches: [probe276]
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch android12-5.10-lts files from googlesource
+        run: |
+          set -euo pipefail
+          mkdir -p probe276/files
+          for f in Makefile block/ioprio.c drivers/input/input.c fs/exec.c fs/Makefile fs/namei.c fs/namespace.c fs/notify/fdinfo.c fs/open.c fs/proc/base.c fs/proc/bootconfig.c fs/proc/fd.c fs/proc_namespace.c fs/proc/task_mmu.c fs/readdir.c fs/read_write.c fs/stat.c fs/statfs.c fs/super.c kernel/reboot.c kernel/sys.c mm/memory.c scripts/kallsyms.c scripts/link-vmlinux.sh security/selinux/avc.c security/selinux/hooks.c security/selinux/selinuxfs.c security/selinux/ss/services.c security/selinux/status.c; do
+            mkdir -p "probe276/files/$(dirname "$f")"
+            ok=0
+            for i in 1 2 3 4 5; do
+              if curl -fsS --max-time 40 "https://android.googlesource.com/kernel/common/+/refs/heads/android12-5.10-lts/$f?format=TEXT" -o /tmp/f.b64 && base64 -d /tmp/f.b64 > "probe276/files/$f" && [ -s "probe276/files/$f" ]; then ok=1; break; fi
+              sleep 3
+            done
+            if [ "$ok" != "1" ]; then echo "::error::fetch failed $f"; exit 1; fi
+          done
+          grep -E '^(VERSION|PATCHLEVEL|SUBLEVEL) =' probe276/files/Makefile | tee probe276/version.txt
+          echo "$(wc -c < probe276/files/fs/namei.c) namei bytes"
+      - name: Commit files
+        run: |
+          git config user.name q555p
+          git config user.email q555p@users.noreply.github.com
+          git add probe276
+          git commit -m "probe: android12-5.10-lts SUSFS-touched files [skip ci]"
+          git push origin HEAD:refs/heads/probe276
