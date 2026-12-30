@@ -220,6 +220,13 @@ runs:
             python3 "${{ github.workspace }}/.github/scripts/susfs_618_namespace_mnt_t_flags.py" \
               "$PWD" "50_add_susfs_in_gki-${{ inputs.version }}.patch"
           fi
+          # 5.10.276 added an `if (error) goto out_path;` branch after
+          # vfs_getattr() in fs/stat.c:vfs_statx(); adapt the SUSFS hunk
+          # context before applying (r60, android12-5.10 only).
+          if [ "${{ inputs.version }}" = "android12-5.10" ] && [ "${{ inputs.sublevel }}" -ge 276 ]; then
+            python3 "${{ github.workspace }}/.github/scripts/susfs_510_276_stat_compat.py" \
+              "50_add_susfs_in_gki-${{ inputs.version }}.patch"
+          fi
           # Deliberately no --forward (PR #342 uses --batch --forward here):
           # a reversed/already-applied hunk must fail loudly, not be skipped.
           patch -p1 < 50_add_susfs_in_gki-${{ inputs.version }}.patch
